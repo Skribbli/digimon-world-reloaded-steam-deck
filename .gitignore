@@ -1,0 +1,10 @@
+# Allow only intended project files. Keep test downloads, Steam data and backups out.
+*
+!/.gitignore
+!/.gitattributes
+!/Install-Reloaded.sh
+!/LICENSE
+!/README.md
+!/VERSION
+!/SHA256SUMS
+!/test_helper.py
