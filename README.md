@@ -13,7 +13,7 @@ An unofficial, single-file setup helper for a **fresh install** on SteamOS. This
 ## Run it on your Deck
 
 1. Press **Steam → Power → Switch to Desktop**. Open this page in a browser on your Deck.
-2. Download **[Install-Reloaded.desktop](https://github.com/Skribbli/digimon-world-reloaded-steam-deck/releases/download/v0.4.0-beta.1/Install-Reloaded.desktop)**. You only need this one helper file. No ZIP, terminal or separate script is required. You can also open the [helper source](Install-Reloaded.desktop) and choose **Download raw file**.
+2. Open **[Install-Reloaded.desktop](https://github.com/Skribbli/digimon-world-reloaded-steam-deck/blob/1caead5eff8d71d990cc57317e386ded696660cd/Install-Reloaded.desktop)** and click **Download raw file** (the down arrow above the code). Save it in **Downloads**. Leave the name ending in `.desktop`. You can skip the source ZIP.
 3. Save the official setup EXE in **Downloads** too. The name may include a version or a number added by your browser. Keep your matching `.bin` and `.cue` together.
 4. Open **Dolphin** (the folder icon on the taskbar), then **Downloads**. Use the right trackpad to point, R2 to click and L2 to right-click. Double-click **Install-Reloaded.desktop**. Check that the warning names **Install Digimon World Reloaded** and choose **Continue** if you trust the file.
 5. If Steam needs **Proton 11.0**, let it finish installing. Choose the Reloaded **setup EXE**, check the file path and Steam profile, then choose **Yes**. Choose the small **.cue** file. The helper copies the files, restarts Steam and runs setup with the default options. If prompted, keep the default folder and close the installer or early launcher window when it finishes.
