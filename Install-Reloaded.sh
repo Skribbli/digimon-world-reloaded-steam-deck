@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unofficial Digimon World Reloaded helper for Steam Deck. Version 0.3 (beta).
+# Unofficial Digimon World Reloaded helper for Steam Deck. Version 0.4 (beta).
 # Desktop Mode: use Install-Reloaded.desktop or run this file in Konsole. No sudo.
 # Only the original installer and your own US disc are used. No game files here.
 # Game install, updates and first launch stay in the official launcher.
@@ -13,11 +13,11 @@ fi
 exec /usr/bin/python3 -I - "$0" "$@" <<'DWR_PYTHON'
 from pathlib import Path
 from contextlib import contextmanager
-import hashlib, os, re, shutil, struct, subprocess as sp, sys, tempfile, time, zlib
+import hashlib, html, os, re, shutil, stat, struct, subprocess as sp, sys, tempfile, time, zlib
 import fcntl
 
 APP = 'Digimon World Reloaded'
-TITLE = 'Reloaded for Steam Deck  |  Unofficial setup 0.3'
+TITLE = 'Reloaded for Steam Deck  |  Unofficial setup 0.4'
 HOME = Path.home()
 STEAM = (HOME / '.local/share/Steam').resolve()
 CONFIG = STEAM / 'config/config.vdf'
@@ -28,7 +28,6 @@ SOURCE = ROOT / 'Source'
 SETUP = WORK / 'DigimonWorldReloaded-Setup.exe'
 MARK = WORK / 'install-state'
 EXE = APP + ' Launcher.exe'
-SHA_SETUP = '3d9e75a1533e4a1dc9e8afd475d69ea9e24575a2fd5928564ee31b0949f2c347'
 SHA_DISC = '5611645da66183e30d11fb6c11a2784ff47e1fdb'
 OPTIONS = '/SP- /SILENT /NORESTART /NOCLOSEAPPLICATIONS /MERGETASKS=!desktopicon'
 EMPTY = b'\0shortcuts\0\x08\x08'
@@ -41,7 +40,6 @@ LAUNCHER = USER / 'Local/Programs' / APP / EXE
 PREFS = USER / 'Roaming' / APP
 URI = 'steam://rungameid/' + str(GAME_ID)
 TOOL = 'proton_11'
-ACTIVE_SCRIPT = Path(sys.argv[1]).resolve()
 os.umask(0o077)
 
 class Problem(Exception): pass
@@ -97,10 +95,29 @@ def digest(path, kind):
             h.update(chunk)
     return h.hexdigest()
 
-def verify_setup(path):
-    require(path.is_file() and path.stat().st_size==45615492 and digest(path,'sha256')==SHA_SETUP,
-        'This is not the verified official DigimonWorldReloaded-Setup.exe used for this helper. '
-        'A newer installer needs a reviewed helper update. No unknown installer will be run.')
+def choose_installer():
+    path=select(HOME/'Downloads','*.[eE][xX][eE]','Choose your Reloaded setup EXE from the project Discord')
+    require(path.is_absolute() and path.suffix.lower()=='.exe' and not path.is_symlink()
+            and path.is_file() and path.stat().st_size>0,
+            'Choose the downloaded setup .exe file itself.')
+    return path
+
+def copy_installer(path,folder):
+    # Keep a fixed target for Steam's shortcut ID, even if the selected file was renamed.
+    # Stage before replacing so an interrupted copy cannot leave a partial setup EXE.
+    flags=os.O_RDONLY | getattr(os,'O_BINARY',0) | getattr(os,'O_NOFOLLOW',0) | getattr(os,'O_NONBLOCK',0)
+    with tempfile.TemporaryDirectory(dir=folder) as td:
+        tmp=Path(td)/SETUP.name
+        with os.fdopen(os.open(path,flags),'rb') as src, tmp.open('xb') as out:
+            require(stat.S_ISREG(os.fstat(src.fileno()).st_mode), 'Choose a local setup file.')
+            shutil.copyfileobj(src,out)
+            require(out.tell()>0,'The selected file was empty. Download the installer again.')
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp,folder/SETUP.name)
+
+def launcher_ready():
+    return not LAUNCHER.is_symlink() and LAUNCHER.is_file() and LAUNCHER.stat().st_size>0
 
 def verify_disc(cue):
     require(cue.is_file() and cue.suffix.lower()=='.cue' and cue.stat().st_size <= 8192,
@@ -123,14 +140,7 @@ def verify_disc(cue):
             'Your BIN did not match. Check your own disc dump.')
     return disc
 
-def inputs():
-    downloads=HOME/'Downloads'
-    candidates=[folder/'DigimonWorldReloaded-Setup.exe' for folder in (ACTIVE_SCRIPT.parent,downloads)]
-    installer=next((f for f in candidates if f.is_file() and f.stat().st_size==45615492 and digest(f,'sha256')==SHA_SETUP),None)
-    if not installer:
-        info('Choose the official DigimonWorldReloaded-Setup.exe from the project Discord.')
-        installer=select(downloads,'*.exe','Select the official installer')
-    verify_setup(installer)
+def inputs(installer):
     info('Now choose the .cue file from your own USA copy of Digimon World.\n\n'
          'Keep the .bin beside it. The helper will copy both to your Games folder.')
     cue=select(installer.parent,'*.cue *.CUE','Select your USA disc cue sheet')
@@ -155,10 +165,9 @@ def stage(uid,files):
         src=tmp/SOURCE.name
         work.mkdir()
         src.mkdir()
-        shutil.copyfile(installer,work/SETUP.name)
+        copy_installer(installer,work)
         shutil.copyfile(cue,src/cue.name)
         shutil.copyfile(disc,src/disc.name)
-        verify_setup(work/SETUP.name)
         verify_disc(src/cue.name)
         new_file(work/MARK.name, ('v1 '+uid+' '+str(ID)+'\n'+cue.name+'\n').encode())
         require(not ROOT.exists() and not ROOT.is_symlink(),'The target directory has changed. Try again.')
@@ -391,7 +400,7 @@ def proton_installed():
                (base/'steamapps/appmanifest_4628710.acf').is_file() for base in bases)
 
 def provision(cue):
-    require(LAUNCHER.is_file() and LAUNCHER.stat().st_size>0,'The official launcher has not finished installing.')
+    require(launcher_ready(),'The launcher has not finished installing.')
     PREFS.mkdir(parents=True,exist_ok=True)
     path=PREFS/'disque.txt'
     if not path.exists():
@@ -469,7 +478,7 @@ def launch_and_wait(v,installing):
         if started and not installing: return
         if started and end in lines:
             time.sleep(3)
-            require(LAUNCHER.is_file() and LAUNCHER.stat().st_size>0,
+            require(launcher_ready(),
                     'The installer exited without the expected launcher. Keep the default destination and try again.')
             return
         if t==55 and not started:
@@ -501,7 +510,7 @@ def finish(controls):
           'Your existing preferences were kept. For Deck button labels, choose Settings > Controls > '
           'Button Names > Xbox. You can bind Open Settings to right-stick click there.')
     info('The Steam shortcut is ready. In the Reloaded launcher, select Install and let the download finish. '
-         'If it already says Play, the download is done.\n\n'+note+'\n\n'
+         'Wait for the launcher to finish updating before pressing Play.\n\n'+note+'\n\n'
          'Leave Steam Input on the Gamepad layout. First launch may spend several minutes compiling shaders.'
          '\n\nClose the game and launcher before using Return to Gaming Mode. Find it in Library > Non-Steam.'
          '\n\nKeep the Games/DigimonWorldReloaded folder. It contains the disc copy the game uses.')
@@ -522,7 +531,7 @@ def install():
     else:
         cue=resume(uid)
         require(not PFXROOT.is_symlink(),'The Proton folder is a link. No changes made.')
-        if phase=='ready' and LAUNCHER.is_file():
+        if phase=='ready' and launcher_ready():
             info('Reloaded already has a shortcut. Open Steam > Library > Digimon World Reloaded > Play. '
                  'Select Install in its launcher if the game download is still needed. No changes made.')
             return
@@ -537,23 +546,29 @@ def install():
         require(proton_installed(),'Proton 11.0 is not installed yet. Finish its download and rerun this file.')
     require(shutil.disk_usage(STEAM).free >= 6*1024**3,
             'Please free at least 6 GB on the internal drive for setup and the game download.')
+    # Never discover or run an EXE by name, including a stale copy from a previous attempt.
+    need_install=not launcher_ready()
+    installer=choose_installer() if need_install else None
     message=('Resume setup' if owned else 'Install the Reloaded launcher')+' for Steam profile '+uid+'?'
-    ask(message+'\n\nThis unofficial helper uses your official installer and own US disc. '
-        'It copies them to Games/DigimonWorldReloaded, backs up Steam settings and adds one Non-Steam shortcut. '
-        'It sets Xbox labels and right-stick click for new preferences.\n\n'
-        'Save your work, close games and finish Steam downloads. Steam will close and reopen up to twice. '
-        'No admin password is needed. Keep this helper open until the launcher is ready.\n\n'
-        'The official launcher handles the game download.')
+    action=('Run this file through Proton with the default install settings?<br>'
+            '<b>'+html.escape(str(installer))+'</b><br>'
+            'The helper cannot verify who made it. Only use the setup EXE from the Reloaded project Discord.'
+            if need_install else 'The launcher is installed. Setup will finish the existing shortcut.')
+    ask('<qt><b>'+message+'</b><br><br>'+action+'<br><br>'
+        'Setup keeps copies in Games/DigimonWorldReloaded, backs up Steam settings and sets up one '
+        'Non-Steam shortcut. New preferences use Xbox labels and right-stick click for Settings.<br><br>'
+        'Save your work and close games first. Steam will close and reopen up to twice. '
+        'Keep this helper open. No admin password is needed.</qt>')
     if owned:
-        with progress('Checking the existing setup files...'):
-            verify_setup(SETUP)
+        with progress('Checking the saved USA disc copy...'):
             verify_disc(cue)
+            if need_install:
+                copy_installer(installer,WORK)
     else:
-        files=inputs()
+        files=inputs(installer)
         with progress('Making a permanent copy of your installer and disc files...'):
             stage(uid,files)
         cue=resume(uid)
-    need_install=not LAUNCHER.is_file()
     started=running()
     try:
         if need_install:
@@ -561,7 +576,7 @@ def install():
                 stop()
                 require(profile()[1]==v,'Steam profile changed. Please try again.')
                 commit(v,SETUP)
-            with progress('Installing the official launcher. Keep the defaults if prompted.\n'
+            with progress('Installing the Reloaded launcher. Keep the defaults if prompted.\n'
                           'Leave the disc box blank. Close any launcher window that opens during this step.'):
                 launch_and_wait(v,True)
         with progress('Finishing the shortcut and controller settings. Steam will reopen.'):

@@ -102,22 +102,58 @@ with tempfile.TemporaryDirectory() as t:
     rejects('missing bin',lambda:h.verify_disc(cue),h.Problem)
     (root/'disc.bin').write_bytes(b'fake')
     rejects('invalid bin',lambda:h.verify_disc(cue),h.Problem)
-    rejects('invalid exe',lambda:h.verify_setup(cue),h.Problem)
-    print('OK cue traversal, missing BIN, bad image, wrong installer.')
-for interrupt in [True,False]:
+    print('OK cue traversal, missing BIN, bad image.')
+    downloads=root/'Downloads'
+    downloads.mkdir()
+    canonical=downloads/h.SETUP.name
+    canonical.write_bytes(b'old setup fixture')
+    other=downloads/'New setup (2).ExE'
+    other.write_bytes(b'renamed release')
+    import fnmatch
+    def choose(folder,mask,prompt):
+        assert folder==downloads and fnmatch.fnmatchcase(other.name,mask)
+        return other
+    ns['select']=choose
+    assert h.choose_installer()==other
+    h.copy_installer(other,h.WORK)
+    assert h.SETUP.read_bytes()==other.read_bytes()!=canonical.read_bytes()
+    h.copy_installer(h.SETUP,h.WORK)
+    assert h.SETUP.read_bytes()==other.read_bytes()
+    empty=downloads/'empty.exe'
+    empty.touch()
+    for invalid in [cue,downloads,empty,downloads/'absent.exe']:
+        ns['select']=lambda *a:invalid
+        rejects('bad selection',h.choose_installer,h.Problem)
+    if os.name!='nt':
+        link=downloads/'link.exe'
+        link.symlink_to(other)
+        ns['select']=lambda *a:link
+        rejects('symbolic link',h.choose_installer,h.Problem)
+    with patch.object(h.shutil,'copyfileobj',side_effect=OSError('disk full')):
+        rejects('copy interruption',lambda:h.copy_installer(canonical,h.WORK),OSError)
+    assert h.SETUP.read_bytes()==other.read_bytes()
+    print('OK explicit mixed-case EXE, no automatic selection, self-copy and interrupted copy.')
+
+for interrupt in ['before','after',None]:
     with tempfile.TemporaryDirectory() as t:
         root=Path(t)
         h,ns=load(root)
         v=tree(h)
         original=v.read_bytes()
-        setup,cue,disc=(root/f for f in ('setup.exe','A nice name.cue','A nice name.bin'))
+        setup,cue,disc=(root/f for f in ('Setup & update (1).EXE','A nice name.cue','A nice name.bin'))
         for f in (setup,cue,disc):f.write_text('test fixture')
         messages=[]
         actions=[]
         ns.update(running=lambda:False,idle=lambda:None,exists_process=lambda x:False,
             stop=lambda:actions.append('stop'),progress=lambda msg:nullcontext(),
-            inputs=lambda:(setup,cue,disc),info=messages.append,ask=messages.append,
-            verify_setup=lambda f:None,verify_disc=lambda cue:disc)
+            info=messages.append,ask=messages.append,verify_disc=lambda cue:disc)
+        def choose(folder,mask,prompt):
+            if 'cue' in mask:
+                actions.append('cue')
+                return cue
+            actions.append('exe')
+            return setup
+        ns['select']=choose
         def simulate(shortcuts,installing):
             kind,row=h.status(shortcuts.read_bytes())
             assert (kind=='installer')==installing
@@ -125,9 +161,12 @@ for interrupt in [True,False]:
             assert h.field(row,b'exe')==h.Q(h.SETUP if installing else h.LAUNCHER).encode()
             if installing:
                 actions.append('installer')
+                assert h.SETUP.read_bytes()==setup.read_bytes()
+                if interrupt=='before' and actions.count('installer')==1:
+                    raise h.Problem('interrupted')
                 h.LAUNCHER.parent.mkdir(parents=True)
                 h.LAUNCHER.write_bytes(b'test fixture')
-                if interrupt: raise h.Problem('interrupted')
+                if interrupt=='after': raise h.Problem('interrupted')
             else:
                 actions.append('launcher')
                 assert (h.PREFS/'disque.txt').read_bytes().startswith(b'\xef\xbb\xbfZ:')
@@ -136,9 +175,33 @@ for interrupt in [True,False]:
                 assert 'b:8' in (h.PREFS/'dw1-reglages.cfg').read_text()
         ns['launch_and_wait']=simulate
         with patch.object(os,'getuid',create=True,return_value=1000),patch.dict(os.environ,DISPLAY=':0'),patch.object(h.shutil,'disk_usage',return_value=types.SimpleNamespace(free=9*1024**3)):
-            if interrupt: rejects('simulated interruption',h.install,h.Problem)
+            def cancel(*args): raise h.Cancel()
+            ns['select']=cancel
+            rejects('cancel picker',h.install,h.Cancel)
+            ns.update(select=choose,ask=cancel)
+            rejects('cancel confirmation',h.install,h.Cancel)
+            assert not h.ROOT.exists() and v.read_bytes()==original and actions==['exe']
+            actions.clear()
+            ns['ask']=messages.append
+            if interrupt:
+                rejects('simulated interruption',h.install,h.Problem)
+                assert h.MARK.read_text().startswith('v1 ')
+                if interrupt=='before':
+                    h.SETUP.write_bytes(b'stale file')
+                    setup=root/'different setup version.exe'
+                    setup.write_bytes(b'different executable data')
+                    ns['select']=cancel
+                    rejects('cancel resume',h.install,h.Cancel)
+                    assert h.SETUP.read_bytes()==b'stale file'
+                    ns['select']=choose
+                else:
+                    setup.unlink()
+                    h.SETUP.unlink()
             h.install()
-            assert actions.count('installer')==1 and actions.count('launcher')==1
+            runs=2 if interrupt=='before' else 1
+            assert actions.count('installer')==runs and actions.count('launcher')==1
+            assert actions.count('exe')==runs and actions.count('cue')==1
+            assert 'Setup &amp; update (1).EXE' in messages[0]
             assert v.read_bytes().startswith(original[:-2])
             assert h.status(v.read_bytes())[0]=='ready'
             assert h.resume(USER).is_file()
@@ -149,7 +212,7 @@ for interrupt in [True,False]:
             pref=h.PREFS/'dw1-reglages.cfg'
             pref.write_bytes(b'existing settings')
             h.install()
-            assert actions.count('installer')==1 and actions.count('launcher')==1
+            assert actions.count('installer')==runs and actions.count('launcher')==1 and actions.count('exe')==runs
             assert not h.provision(cue) and pref.read_bytes()==b'existing settings'
             assert save.read_bytes()==b'my previous progress'
             print('OK mock workflow, interrupted =',interrupt,'rerun retains settings, shortcut and save.')

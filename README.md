@@ -5,7 +5,7 @@ An unofficial, single-file setup helper for a **fresh install** on SteamOS. This
 ## Before you start
 
 - Have internet access, at least 6 GiB free on the internal drive, and the built-in Steam client signed in. Finish downloads, close games and save your work. The helper closes and reopens Steam up to twice.
-- Get the official `DigimonWorldReloaded-Setup.exe` from the Reloaded project Discord. Only the installer fingerprint below is accepted. Review the game's terms before continuing. The helper runs that installer with its default destination in silent mode.
+- Get the Windows setup EXE from the Reloaded project's official Discord. Review the game's terms. **You choose which EXE runs.** The helper does not authenticate the installer or check its version. Only select a file you trust. Proton can run programs with access to your personal files.
 - Have your own USA Digimon World disc dump. Keep the single-track `.cue` and matching `.bin` together. The BIN name, including capital letters, must match the name in the cue sheet.
 - If you already have Reloaded installed, use your current shortcut. This helper doesn't migrate an existing install. Don't delete an existing shortcut or prefix to make space for this one.
 - A physical keyboard and mouse make this easier. The Deck controls and touchscreen also work. No PC or administrator password is required.
@@ -13,14 +13,20 @@ An unofficial, single-file setup helper for a **fresh install** on SteamOS. This
 ## Run it on your Deck
 
 1. Press **Steam → Power → Switch to Desktop**. Open this page in a browser on your Deck.
-2. Download **[Install-Reloaded.desktop](Install-Reloaded.desktop)** using GitHub's **Download raw file** button. If you have the file already, skip this step. You only need this one helper file. No ZIP, terminal, GitHub token or separate script is required.
-3. Put the official `DigimonWorldReloaded-Setup.exe` in **Downloads** too, or select it when prompted. Keep your matching `.bin` and `.cue` together.
+2. Download **[Install-Reloaded.desktop](https://github.com/Skribbli/digimon-world-reloaded-steam-deck/releases/download/v0.4.0-beta.1/Install-Reloaded.desktop)**. You only need this one helper file. No ZIP, terminal or separate script is required. You can also open the [helper source](Install-Reloaded.desktop) and choose **Download raw file**.
+3. Save the official setup EXE in **Downloads** too. The name may include a version or a number added by your browser. Keep your matching `.bin` and `.cue` together.
 4. Open **Dolphin** (the folder icon on the taskbar), then **Downloads**. Use the right trackpad to point, R2 to click and L2 to right-click. Double-click **Install-Reloaded.desktop**. Check that the warning names **Install Digimon World Reloaded** and choose **Continue** if you trust the file.
-5. If Steam needs **Proton 11.0**, let the download finish. Check your Steam profile in the setup prompt and choose **Yes**. Select the small **.cue** file when asked. Leave the helper open while it restarts Steam. If a launcher appears early and the helper asks you to close it, do so.
-6. When the shortcut is ready, tap **Install** in the official launcher. Wait for **Play**, then select it. Compiling shaders on the first run can take several minutes, including a pause at 0%.
+5. If Steam needs **Proton 11.0**, let it finish installing. Choose the Reloaded **setup EXE**, check the file path and Steam profile, then choose **Yes**. Choose the small **.cue** file. The helper copies the files, restarts Steam and runs setup with the default options. If prompted, keep the default folder and close the installer or early launcher window when it finishes.
+6. When the shortcut is ready, tap **Install** in the official launcher. Wait for **Up to date**, then select **Play**. Compiling shaders on the first run can take several minutes, including a pause at 0%.
 7. Close the game and launcher. Double-click **Return to Gaming Mode** on the desktop. Select **Library → Non-Steam → Digimon World Reloaded**. Keep the installed `Games/DigimonWorldReloaded` folder in place.
 
 If Dolphin offers **Execute**, choose it. If it only opens a text editor, check that the filename ends in `.desktop`, then right-click the file, choose **Properties → Permissions**, enable **Is executable** and try again. Do not disable system-wide safety prompts.
+
+## Updates
+
+Already playing? Open your usual Steam shortcut while online. The official launcher checks for updates automatically. Wait for **Up to date** before pressing **Play**. You don't need to run the helper again.
+
+Starting with v0.4, setup accepts the EXE you select without a list of approved sizes, names or hashes. It never searches for an EXE to run automatically. Different versions can work as long as the installer still supports the same options and installs the launcher in the same place.
 
 ## Controls
 
@@ -37,7 +43,7 @@ For a new preferences file the helper selects Xbox button names and adds R3 to *
 
 ## Recovery and backups
 
-If interrupted, finish or close any open installer or launcher and run the same script again from Desktop Mode. A completed install is detected without creating another shortcut. If Steam restarted before opening the launcher, select **Play** on its library entry. If Steam says a game is running, close that game normally first.
+If interrupted, finish or close any open installer or launcher and run the helper again from Desktop Mode. If the launcher is missing, choose your setup EXE again. If it is already installed, setup can finish the shortcut without the EXE. A completed install is detected without creating another shortcut. If Steam restarted before opening the launcher, select **Play** on its library entry. If Steam says a game is running, close that game normally first.
 
 The helper keeps dated Steam configuration backups under `~/Games/DigimonWorldReloaded/DeckSetup/backups`. These can contain private information. **Never share this folder or your Steam configuration.** If restoring is necessary, exit Steam completely and make a current backup first. Restoring older files can undo later library or settings changes. A `no-prior-shortcuts.txt` marker means no shortcuts file existed at that step.
 
@@ -45,11 +51,10 @@ Before removing a shortcut, back up your saves using **Settings → Game → Ope
 
 ## Technical checks
 
-The script is Bash with embedded Python 3. It uses normal SteamOS tools including KDialog and Steam. Unsupported format changes stop setup. Do not disable verification to run a new installer.
+The script is Bash with embedded Python 3. It uses normal SteamOS tools including KDialog and Steam. The helper runs the selected EXE through Proton in silent mode. It expects the launcher under `AppData/Local/Programs/Digimon World Reloaded/Digimon World Reloaded Launcher.exe`. If the installer finishes without creating that file, setup stops before switching the shortcut to it. This is a compatibility check. It cannot tell you whether the program is safe.
 
 | Required input | Bytes | Expected fingerprint |
 | --- | ---: | --- |
-| Official installer | 45,615,492 | SHA-256 `3d9e75a1533e4a1dc9e8afd475d69ea9e24575a2fd5928564ee31b0949f2c347` |
 | USA disc BIN | 381,771,936 | SHA-1 `5611645da66183e30d11fb6c11a2784ff47e1fdb` |
 
 The standalone desktop file contains the Python setup code as readable lines starting with `#|`. The short `Exec` command reads that code from the local file and checks its SHA-256 before passing it to the system Python interpreter. It never downloads another script. The embedded check catches damaged copies. It cannot authenticate a file that someone replaced entirely.
@@ -71,9 +76,11 @@ To regenerate the desktop file and checksums after a reviewed source change, run
 
 ## Test coverage
 
-The v0.3 beta was tested on one Steam Deck running SteamOS 3.9.10 in Desktop Mode with Proton 11 already installed. Dolphin opened a standalone copy without an executable bit after **Continue**. Setup protected an existing install. In a separate clean test, it accepted the official installer and USA disc, restarted Steam and opened the launcher. Opening the helper again left the shortcut and preferences unchanged. The launcher downloaded Reloaded 1.4.9 and the game reached the title screen. R3 opened Settings and the D-pad and A worked there through Steam's virtual gamepad.
+For **v0.4.0-beta.1**, the build checks and simulated install tests passed on Windows and SteamOS. Tests cover choosing a renamed or mixed-case EXE, cancelling before setup, replacing an interrupted copy, resuming after setup without the EXE and preserving existing preferences and saves. On the Deck, the KDE picker displayed both test filenames and filtered out a non-EXE. Both entry points passed read-only checks on the existing Steam library. A full fresh v0.4 install and future installer versions remain untested.
 
-The owner also confirmed the physical controls on the original working install. Further checks on this specific beta include physical input during gameplay, Gaming Mode and a save/load cycle. Installing Proton when missing remains untested. Other discs, third-party Steam clients and modified Steam configurations are outside current test coverage.
+The earlier v0.3 beta was tested on one Steam Deck running SteamOS 3.9.10 in Desktop Mode with Proton 11 already installed. Dolphin opened a standalone copy without an executable bit after **Continue**. Setup protected an existing install. In a separate clean test, it accepted the official installer and USA disc, restarted Steam and opened the launcher. Opening the helper again left the shortcut and preferences unchanged. The launcher downloaded Reloaded 1.4.9 and the game reached the title screen. R3 opened Settings and the D-pad and A worked there through Steam's virtual gamepad.
+
+On an existing install the official launcher updated the game from 1.4.7 to 1.4.11 while retaining saves and controls. The owner confirmed physical controls on that original install. Physical gameplay, Gaming Mode and a save/load cycle still need testing on v0.4. Installing Proton when missing remains untested. Other discs, third-party Steam clients and modified Steam configurations are outside current test coverage.
 
 ## Licence
 
