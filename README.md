@@ -10,14 +10,17 @@ An unofficial, single-file setup helper for a **fresh install** on SteamOS. This
 - If you already have Reloaded installed, use your current shortcut. This helper doesn't migrate an existing install. Don't delete an existing shortcut or prefix to make space for this one.
 - A physical keyboard and mouse make this easier. The Deck controls and touchscreen also work. No PC or administrator password is required.
 
-## Run it
+## Run it on your Deck
 
-1. Press **Steam → Power → Switch to Desktop**. Open **Dolphin**, the folder icon on the taskbar, and go to **Downloads**. Use the right trackpad to move the pointer, R2 to click and L2 to right-click.
-2. If you have the helper ZIP, right-click it and choose **Extract → Extract Here**. Use the extracted `Install-Reloaded.sh`. If you already have the script, skip extraction. Put the official setup EXE beside the script or in Downloads.
-3. Open the script in a text editor if you want to check what it does. Right-click the script, open **Properties → Permissions**, enable **Is executable** if needed and select **OK**. Run the script using **Run in Konsole** or **Execute**. Keep it open while Steam restarts.
-4. If asked to install **Proton 11.0**, let Steam install it to internal storage and wait for it to finish. Confirm your Steam profile. Select the official installer if asked, then choose the small **.cue** file. The helper checks and copies both disc files. If a launcher opens while the helper is still installing, follow the helper's prompt to close it.
-5. When the shortcut is ready, use the touchscreen to select **Install** in the official launcher. Wait for **Play**, then select it. New versions can spend several minutes compiling shaders. A short pause at 0% is normal.
-6. After the first launch, close the game and launcher. Double-click **Return to Gaming Mode** on the desktop. The shortcut is under **Library → Non-Steam → Digimon World Reloaded**. Keep the installed `Games/DigimonWorldReloaded` folder in place.
+1. Press **Steam → Power → Switch to Desktop**. Open this page in a browser on your Deck.
+2. Download **[Install-Reloaded.desktop](Install-Reloaded.desktop)** using GitHub's **Download raw file** button. If you have the file already, skip this step. You only need this one helper file. No ZIP, terminal, GitHub token or separate script is required.
+3. Put the official `DigimonWorldReloaded-Setup.exe` in **Downloads** too, or select it when prompted. Keep your matching `.bin` and `.cue` together.
+4. Open **Dolphin** (the folder icon on the taskbar), then **Downloads**. Use the right trackpad to point, R2 to click and L2 to right-click. Double-click **Install-Reloaded.desktop**. Check that the warning names **Install Digimon World Reloaded** and choose **Continue** if you trust the file.
+5. If Steam needs **Proton 11.0**, let the download finish. Check your Steam profile in the setup prompt and choose **Yes**. Select the small **.cue** file when asked. Leave the helper open while it restarts Steam. If a launcher appears early and the helper asks you to close it, do so.
+6. When the shortcut is ready, tap **Install** in the official launcher. Wait for **Play**, then select it. Compiling shaders on the first run can take several minutes, including a pause at 0%.
+7. Close the game and launcher. Double-click **Return to Gaming Mode** on the desktop. Select **Library → Non-Steam → Digimon World Reloaded**. Keep the installed `Games/DigimonWorldReloaded` folder in place.
+
+If Dolphin offers **Execute**, choose it. If it only opens a text editor, check that the filename ends in `.desktop`, then right-click the file, choose **Properties → Permissions**, enable **Is executable** and try again. Do not disable system-wide safety prompts.
 
 ## Controls
 
@@ -49,19 +52,28 @@ The script is Bash with embedded Python 3. It uses normal SteamOS tools includin
 | Official installer | 45,615,492 | SHA-256 `3d9e75a1533e4a1dc9e8afd475d69ea9e24575a2fd5928564ee31b0949f2c347` |
 | USA disc BIN | 381,771,936 | SHA-1 `5611645da66183e30d11fb6c11a2784ff47e1fdb` |
 
-Compare the script or ZIP with `SHA256SUMS` to check the tested build. In a terminal opened in the source directory, the following commands check a local copy.
+The standalone desktop file contains the Python setup code as readable lines starting with `#|`. The short `Exec` command reads that code from the local file and checks its SHA-256 before passing it to the system Python interpreter. It never downloads another script. The embedded check catches damaged copies. It cannot authenticate a file that someone replaced entirely.
+
+Review the file and compare it with `SHA256SUMS` **before** the first launch. Dolphin can add an `xdg-open` line and set the executable bit when you choose Continue. That changes the file hash on disk without changing the included Python code.
+
+`Install-Reloaded.sh` remains the source for the shared installer logic and a fallback for terminal users. `build_desktop.py` packages its Python block and the MIT licence. From the project directory, run these checks on SteamOS.
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
+sha256sum --check SHA256SUMS
+desktop-file-validate Install-Reloaded.desktop
 bash -n Install-Reloaded.sh
+python3 -I -B build_desktop.py --check
+python3 -I -B test_desktop.py
 python3 -I -B test_helper.py
 ```
 
-The fixture tests use temporary folders and simulated Steam launches. On a Deck, `bash Install-Reloaded.sh --check` reads the Steam layout and checks Proton availability without writing anything. This does not start an install.
+To regenerate the desktop file and checksums after a reviewed source change, run `python3 -I -B build_desktop.py`. The fixture tests use temporary directories and simulated Steam launches. On the Deck, `bash Install-Reloaded.sh --check` checks the Steam layout and Proton availability without writing anything.
 
-**Beta testing** covered one Steam Deck running SteamOS 3.9.10 in Desktop Mode with Proton 11 already installed. A clean run installed the launcher, downloaded Reloaded 1.4.8 through the launcher and reached the title screen twice. R3, the D-pad, left stick, bumpers, A and B were checked in menus through Steam's virtual controller. R3 persisted after relaunch. A separate interrupted setup resumed successfully. Repeating setup after completion left the shortcut and preferences unchanged.
+## Test coverage
 
-The remaining v1 checks can all be done on the same Deck. Launch from Gaming Mode, test movement and menu controls with the built-in buttons and sticks, then save, quit, relaunch and load that save. Installing Proton when it is missing remains untested. Other discs, third-party Steam clients and modified Steam configurations are outside current test coverage.
+The v0.3 beta was tested on one Steam Deck running SteamOS 3.9.10 in Desktop Mode with Proton 11 already installed. Dolphin opened a standalone copy without an executable bit after **Continue**. Setup protected an existing install. In a separate clean test, it accepted the official installer and USA disc, restarted Steam and opened the launcher. Opening the helper again left the shortcut and preferences unchanged. The launcher downloaded Reloaded 1.4.9 and the game reached the title screen. R3 opened Settings and the D-pad and A worked there through Steam's virtual gamepad.
+
+The owner also confirmed the physical controls on the original working install. Further checks on this specific beta include physical input during gameplay, Gaming Mode and a save/load cycle. Installing Proton when missing remains untested. Other discs, third-party Steam clients and modified Steam configurations are outside current test coverage.
 
 ## Licence
 

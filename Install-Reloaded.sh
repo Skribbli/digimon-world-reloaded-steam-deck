@@ -1,6 +1,6 @@
 #!/bin/bash
-# Unofficial Digimon World Reloaded helper for Steam Deck. Version 0.2 (beta).
-# Desktop Mode: extract, mark executable, then Run in Konsole. No sudo.
+# Unofficial Digimon World Reloaded helper for Steam Deck. Version 0.3 (beta).
+# Desktop Mode: use Install-Reloaded.desktop or run this file in Konsole. No sudo.
 # Only the original installer and your own US disc are used. No game files here.
 # Game install, updates and first launch stay in the official launcher.
 # Recovery: rerun this file. Private Steam backups are in
@@ -17,7 +17,7 @@ import hashlib, os, re, shutil, struct, subprocess as sp, sys, tempfile, time, z
 import fcntl
 
 APP = 'Digimon World Reloaded'
-TITLE = 'Reloaded for Steam Deck  |  Unofficial setup 0.2'
+TITLE = 'Reloaded for Steam Deck  |  Unofficial setup 0.3'
 HOME = Path.home()
 STEAM = (HOME / '.local/share/Steam').resolve()
 CONFIG = STEAM / 'config/config.vdf'
@@ -51,8 +51,8 @@ def require(ok, msg):
     if not ok:
         raise Problem(msg)
 
-def dialog(opt, *args):
-    proc = sp.run(['/usr/bin/kdialog','--title', TITLE, opt, *map(str,args)],
+def dialog(opt, *args, title=TITLE):
+    proc = sp.run(['/usr/bin/kdialog','--title', title, opt, *map(str,args)],
                   text=True, stdout=sp.PIPE)
     if proc.returncode != 0:
         if proc.returncode == 1:
@@ -67,7 +67,7 @@ def ask(msg):
     dialog('--yesno',msg)
 
 def select(folder, mask, prompt):
-    result = dialog('--getopenfilename', str(folder) + '/',mask)
+    result = dialog('--getopenfilename', str(folder) + '/',mask,title=prompt)
     if not result:
         raise Cancel()
     return Path(result)

@@ -8,3 +8,6 @@
 !/VERSION
 !/SHA256SUMS
 !/test_helper.py
+!/Install-Reloaded.desktop
+!/build_desktop.py
+!/test_desktop.py
